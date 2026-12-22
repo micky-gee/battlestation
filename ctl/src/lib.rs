@@ -64,11 +64,15 @@
 //!   kind (harness binaries are named after their kind: comm `claude` /
 //!   `codex`, both verified live; comm is the kernel's 15-char truncation,
 //!   so longer kinds match on their truncation) — and the scan sweeps
-//!   session files whose pid is dead. A harness serving a GUI rather than
-//!   a terminal (Codex's `app-server` subcommand — the ChatGPT app's and
-//!   editor extensions' embedded Codex; argv via [`sys::proc_argv`]) is
-//!   not tracked: it would pin to the host app's window, send-text can't
-//!   reach it, and its pid lives as long as the app. `status` is semantic; mapping states
+//!   session files whose pid is dead. A harness with no terminal of its
+//!   own is not tracked (argv via [`sys::proc_argv`]), and a record it
+//!   already has is dropped: a GUI-serving server (Codex's `app-server`
+//!   subcommand — the ChatGPT app's and editor extensions' embedded Codex)
+//!   or Claude Code's background service (a `bg-spare` process, or a
+//!   session whose parent is its `--bg-pty-host`). Started from a
+//!   terminal, these inherit its environment and, until reparented, its
+//!   ancestry, so they would pin to that window as phantom agents;
+//!   send-text can't reach them either. `status` is semantic; mapping states
 //!   to colours is the widget's concern. `title` (the bot's hover tooltip)
 //!   is kind-agnostic precedence, first non-empty wins: (1) the LAST
 //!   `"type":"ai-title"` record in the transcript, whitespace-collapsed to

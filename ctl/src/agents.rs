@@ -202,11 +202,16 @@ fn session_verb(dir: &Path, verb: &str, input: &[u8], kind: &str, over: Option<&
     }
 
     let (pids, harness_pid) = sys::ancestor_chain(kind);
-    // A harness serving a GUI (Codex's `app-server`: the ChatGPT app's and
-    // the editor extensions' embedded Codex) has no terminal: its sessions
-    // would pin to the host app's window, can't be woken by send-text, and
-    // live as long as the app — so they are not tracked, same as no window.
-    if harness_pid.is_some_and(|p| sys::proc_argv(p).is_some_and(|a| is_gui_server(&a))) {
+    // A harness with no terminal of its own is not tracked, same as no
+    // window: a GUI-serving server (Codex's `app-server` — the ChatGPT
+    // app's and editor extensions' embedded Codex) or a background-daemon
+    // process (Claude Code's pre-warmed `bg-spare` and the background
+    // sessions its `--bg-pty-host` runs). Started from a terminal, they
+    // inherit its environment and, until reparented, its ancestry, so they
+    // would pin to that window as extra phantom agents; send-text can't
+    // reach them either. Any record one already has is dropped.
+    if harness_pid.is_some_and(no_terminal) {
+        clear_session(dir, &sid);
         return;
     }
     // Fall back to our immediate parent so the pid field is never omitted.
@@ -246,6 +251,25 @@ fn session_verb(dir: &Path, verb: &str, input: &[u8], kind: &str, over: Option<&
         kind,
         kitty_route_from_env(),
     );
+}
+
+/// Does this harness process run without a terminal of its own? Its argv
+/// ([`is_gui_server`], [`is_background_daemon`]) or its parent's
+/// (a background session is the child of Claude Code's pty host).
+fn no_terminal(pid: i64) -> bool {
+    let own = sys::proc_argv(pid).unwrap_or_default();
+    let parent = sys::proc_info(pid)
+        .and_then(|(ppid, _)| sys::proc_argv(ppid))
+        .unwrap_or_default();
+    is_gui_server(&own) || is_background_daemon(&own) || is_background_daemon(&parent)
+}
+
+/// Claude Code's background service: a pre-warmed spare (`claude bg-spare`)
+/// or the pty host that runs background sessions (`--bg-pty-host`).
+fn is_background_daemon(argv: &[String]) -> bool {
+    argv.iter()
+        .skip(1)
+        .any(|a| a == "bg-spare" || a == "--bg-spare" || a == "bg-pty-host" || a == "--bg-pty-host")
 }
 
 /// Is this harness argv a GUI-serving server rather than a terminal
@@ -654,6 +678,35 @@ mod tests {
         assert!(!is_gui_server(&v(&["codex", "exec", "app-server"]))); // a prompt, not the subcommand
         assert!(!is_gui_server(&v(&["codex", "-c", "app-server"]))); // a flag value
         assert!(!is_gui_server(&v(&["claude", "--resume"])));
+        // Claude Code's background service: the spare, and the pty host
+        // that parents a background session
+        assert!(is_background_daemon(&v(&[
+            "claude",
+            "bg-spare",
+            "--bg-spare",
+            "/tmp/x.sock"
+        ])));
+        assert!(is_background_daemon(&v(&[
+            "/x/claude",
+            "--bg-pty-host",
+            "/tmp/p.sock",
+            "216",
+            "75"
+        ])));
+        assert!(is_background_daemon(&v(&[
+            "claude",
+            "bg-pty-host",
+            "--bg-pty-host",
+            "/tmp/p.sock"
+        ])));
+        assert!(!is_background_daemon(&v(&["claude", "--resume", "abc"])));
+        assert!(!is_background_daemon(&v(&[
+            "claude",
+            "--session-id",
+            "x",
+            "--agent",
+            "claude"
+        ])));
     }
 
     fn s(v: &[&str]) -> Vec<String> {
