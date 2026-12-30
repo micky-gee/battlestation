@@ -71,7 +71,9 @@ final class Store {
     /// Panel.qml's willWake: the asker is idle at its prompt and not parked
     /// in the blocking RPC, so answering should also type the wake line.
     func willWake(_ ask: Ask) -> Bool {
-        !ask.isBlocking && world.agent(session: ask.session)?.state == .waiting
+        // A background session (no workspace) has no terminal to type into.
+        guard let a = world.agent(session: ask.session), a.ws != nil else { return false }
+        return !ask.isBlocking && a.state == .waiting
     }
 
     /// Panel.qml's submitAnswer: store the answer (answer, or complete when

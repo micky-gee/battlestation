@@ -70,6 +70,10 @@ struct BoardView: View {
             ForEach(lanes) { w in
                 LaneView(lane: w, linking: linking, picked: picked, onBot: tapBot, onReorder: reorder)
             }
+            let background = world.allAgents.filter { $0.ws == nil }
+            if !background.isEmpty {
+                BackgroundLane(agents: background, linking: linking, picked: picked, onBot: tapBot)
+            }
         }
         .padding(.top, 22) // the lane over which skip-lane links are routed
         .padding(.bottom, 8)
@@ -190,6 +194,34 @@ private struct LaneView: View {
         let name = draft.trimmingCharacters(in: .whitespaces)
         store.run(name.isEmpty ? ["ws", "name", "rm", "--ws-id", String(lane.ws)]
                                : ["ws", "name", "set", "--ws-id", String(lane.ws), "--name", name])
+    }
+}
+
+/// Sessions with no window of their own (Claude Code background sessions):
+/// real agents — they post asks and join the Switchboard — with no
+/// workspace to sit in.
+private struct BackgroundLane: View {
+    var agents: [Agent]
+    var linking: Bool
+    var picked: String?
+    var onBot: (Agent) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "moon.zzz").font(.caption).foregroundStyle(Theme.muted)
+                Text("BACKGROUND").font(.system(.caption).weight(.semibold)).kerning(0.8)
+                Spacer()
+                Text("no window").font(.caption2).foregroundStyle(Theme.muted)
+            }
+            ForEach(agents) { a in
+                TeamCard(agent: a, linking: linking, selected: picked == a.session, onBot: onBot)
+            }
+        }
+        .padding(10)
+        .frame(width: 330, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Theme.surface))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.line, style: StrokeStyle(lineWidth: 1, dash: [5, 3])))
     }
 }
 

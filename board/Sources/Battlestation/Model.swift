@@ -23,7 +23,7 @@ struct World: Decodable, Equatable {
     /// The Switchboard's public workspace label for a ws-id: its name, else
     /// "ws N" — the same rule bsctl's comms uses, so link endpoints match.
     func label(ws: Int?) -> String {
-        guard let ws else { return "unknown workspace" }
+        guard let ws else { return "background" } // a session with no window (bsctl's label too)
         if let name = workspaces?.first(where: { $0.ws == ws })?.name, !name.isEmpty { return name }
         return "ws \(ws)"
     }

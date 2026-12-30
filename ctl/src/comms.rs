@@ -482,8 +482,9 @@ fn workspace_label(ws_id: Option<i64>) -> String {
 }
 
 fn workspace_label_from(ws_id: Option<i64>, workspaces: Option<&Value>) -> String {
+    // No workspace: a background session (no window of its own).
     let Some(id) = ws_id else {
-        return "unknown workspace".into();
+        return "background".into();
     };
     workspaces
         .map(|rows| ws::name_of(rows, id))
@@ -699,6 +700,12 @@ pub fn print_snapshot(json_out: bool) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_session_without_a_workspace_is_labelled_background() {
+        assert_eq!(workspace_label_from(None, None), "background");
+        assert_eq!(workspace_label_from(Some(3), None), "ws 3");
+    }
 
     #[test]
     fn links_are_canonical_and_symmetric() {

@@ -202,15 +202,13 @@ fn session_verb(dir: &Path, verb: &str, input: &[u8], kind: &str, over: Option<&
     }
 
     let (pids, harness_pid) = sys::ancestor_chain(kind);
-    // A harness with no terminal of its own is not tracked, same as no
-    // window: a GUI-serving server (Codex's `app-server` — the ChatGPT
-    // app's and editor extensions' embedded Codex) or a background-daemon
-    // process (Claude Code's pre-warmed `bg-spare` and the background
-    // sessions its `--bg-pty-host` runs). Started from a terminal, they
-    // inherit its environment and, until reparented, its ancestry, so they
-    // would pin to that window as extra phantom agents; send-text can't
-    // reach them either. Any record one already has is dropped.
-    if harness_pid.is_some_and(no_terminal) {
+    // Harnesses without a terminal of their own (see [`terminal_of`]):
+    // not an agent at all -> drop any record and stop; a background
+    // session -> tracked WITHOUT a workspace, window or kitty route (it
+    // inherited the launching terminal's environment and, until
+    // reparented, its ancestry — neither is where it runs).
+    let terminal = harness_pid.map_or(Terminal::Own, terminal_of);
+    if terminal == Terminal::NotAnAgent {
         clear_session(dir, &sid);
         return;
     }
@@ -221,8 +219,13 @@ fn session_verb(dir: &Path, verb: &str, input: &[u8], kind: &str, over: Option<&
     // nothing. The window address and terminal pid ride the same clients
     // row (best-effort — the address upgrades focus-by-session from
     // workspace to window; term_pid is the terminal owning the window).
-    let Some((ws, win, term_pid)) = ipc::client_for_pids(&pids) else {
-        return;
+    let (ws, win, term_pid, route) = if terminal == Terminal::Background {
+        (None, None, None, None)
+    } else {
+        let Some((ws, win, term_pid)) = ipc::client_for_pids(&pids) else {
+            return;
+        };
+        (Some(ws), win, term_pid, kitty_route_from_env())
     };
 
     // Title precedence (proto::derive_title), kind-agnostic: transcript
@@ -249,19 +252,39 @@ fn session_verb(dir: &Path, verb: &str, input: &[u8], kind: &str, over: Option<&
         pid,
         term_pid,
         kind,
-        kitty_route_from_env(),
+        route,
     );
 }
 
-/// Does this harness process run without a terminal of its own? Its argv
-/// ([`is_gui_server`], [`is_background_daemon`]) or its parent's
-/// (a background session is the child of Claude Code's pty host).
-fn no_terminal(pid: i64) -> bool {
+/// Where a harness process runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Terminal {
+    /// In a terminal window: the normal, placed session.
+    Own,
+    /// A real session with no window: Claude Code's background sessions
+    /// (run by its `--bg-pty-host`). Tracked without a workspace.
+    Background,
+    /// Not a session the human works with: a GUI-serving server (Codex's
+    /// `app-server` — the ChatGPT app's and editor extensions' embedded
+    /// Codex) or Claude Code's pre-warmed `bg-spare`.
+    NotAnAgent,
+}
+
+/// Classify a harness by its argv and its parent's (a background session
+/// is the child of Claude Code's pty host).
+fn terminal_of(pid: i64) -> Terminal {
     let own = sys::proc_argv(pid).unwrap_or_default();
+    if is_gui_server(&own) || is_background_daemon(&own) {
+        return Terminal::NotAnAgent;
+    }
     let parent = sys::proc_info(pid)
         .and_then(|(ppid, _)| sys::proc_argv(ppid))
         .unwrap_or_default();
-    is_gui_server(&own) || is_background_daemon(&own) || is_background_daemon(&parent)
+    if is_background_daemon(&parent) {
+        Terminal::Background
+    } else {
+        Terminal::Own
+    }
 }
 
 /// Claude Code's background service: a pre-warmed spare (`claude bg-spare`)
@@ -331,7 +354,18 @@ pub fn write_session(
     term_pid: Option<i64>,
     kind: &str,
 ) -> io::Result<()> {
-    write_session_routed(dir, sid, status, title, ws, win, pid, term_pid, kind, None)
+    write_session_routed(
+        dir,
+        sid,
+        status,
+        title,
+        Some(ws),
+        win,
+        pid,
+        term_pid,
+        kind,
+        None,
+    )
 }
 
 /// [`write_session`] plus the session's kitty route (see
@@ -343,7 +377,7 @@ pub fn write_session_routed(
     sid: &str,
     status: &str,
     title: &str,
-    ws: i64,
+    ws: Option<i64>,
     win: Option<&str>,
     pid: i64,
     term_pid: Option<i64>,

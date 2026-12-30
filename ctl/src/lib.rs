@@ -64,15 +64,18 @@
 //!   kind (harness binaries are named after their kind: comm `claude` /
 //!   `codex`, both verified live; comm is the kernel's 15-char truncation,
 //!   so longer kinds match on their truncation) — and the scan sweeps
-//!   session files whose pid is dead. A harness with no terminal of its
-//!   own is not tracked (argv via [`sys::proc_argv`]), and a record it
-//!   already has is dropped: a GUI-serving server (Codex's `app-server`
-//!   subcommand — the ChatGPT app's and editor extensions' embedded Codex)
-//!   or Claude Code's background service (a `bg-spare` process, or a
-//!   session whose parent is its `--bg-pty-host`). Started from a
-//!   terminal, these inherit its environment and, until reparented, its
-//!   ancestry, so they would pin to that window as phantom agents;
-//!   send-text can't reach them either. `status` is semantic; mapping states
+//!   session files whose pid is dead. Harnesses without a terminal of their
+//!   own are classified by argv ([`sys::proc_argv`]), because, started from
+//!   a terminal, they inherit its environment and (until reparented) its
+//!   ancestry and would otherwise pin to that window. Not an agent — a
+//!   GUI-serving server (Codex's `app-server`: the ChatGPT app's and editor
+//!   extensions' embedded Codex) or Claude Code's pre-warmed `bg-spare` —
+//!   is not tracked, and any record it has is dropped. A Claude Code
+//!   BACKGROUND SESSION (its parent is the `--bg-pty-host`) is a real
+//!   agent with no window: it is tracked with `ws`, `win`, `term_pid` and
+//!   the kitty route all null, so it can name itself, post asks and use the
+//!   Switchboard (its workspace label is "background"), while
+//!   window-bound verbs (jump, send-text wake) have nothing to act on. `status` is semantic; mapping states
 //!   to colours is the widget's concern. `title` (the bot's hover tooltip)
 //!   is kind-agnostic precedence, first non-empty wins: (1) the LAST
 //!   `"type":"ai-title"` record in the transcript, whitespace-collapsed to

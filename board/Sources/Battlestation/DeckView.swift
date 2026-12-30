@@ -129,12 +129,16 @@ private struct AgentStrip: View {
 
     private var strip: some View {
         let w = store.world
-        let lanes = w.lanes.filter { l in w.allAgents.contains { $0.ws == l.ws } }
+        // Battlespaces in bs order, then the windowless background sessions.
+        let groups: [(String, [Agent])] = w.lanes.compactMap { l in
+            let ags = w.allAgents.filter { $0.ws == l.ws }
+            return ags.isEmpty ? nil : ("\(l.bs) · \(w.label(ws: l.ws))", ags)
+        } + [("background", w.allAgents.filter { $0.ws == nil })].filter { !$0.1.isEmpty }
         return HStack(spacing: 12) {
-                ForEach(lanes) { l in
+                ForEach(groups, id: \.0) { title, ags in
                     HStack(spacing: 4) {
-                        Text("\(l.bs) · \(w.label(ws: l.ws))").font(.caption.weight(.semibold))
-                        ForEach(w.allAgents.filter { $0.ws == l.ws }) { a in
+                        Text(title).font(.caption.weight(.semibold))
+                        ForEach(ags) { a in
                             let n = w.openAsks.filter { $0.session == a.session }.count
                             Button { filter = filter == a.session ? nil : a.session } label: {
                                 HStack(spacing: 4) {

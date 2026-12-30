@@ -244,7 +244,7 @@ pub fn marker_record(atype: &str, desc: &str) -> Value {
 /// clients row lacked them) and refresh like `ws` on every hook event so a
 /// moved terminal heals — see the protocol contract in lib.rs.
 pub fn session_record(
-    ws: i64,
+    ws: Option<i64>,
     win: Option<&str>,
     status: &str,
     title: &str,
