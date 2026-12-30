@@ -772,6 +772,15 @@ enum CommsCmd {
         #[arg(long)]
         stream: bool,
     },
+    /// Name (or rename) a live agent, as the human: the same rule as the
+    /// agent's own set_name (unique per workspace). `--session` takes the id
+    /// or any unique prefix of it
+    Name {
+        #[arg(long)]
+        session: String,
+        #[arg(long)]
+        name: String,
+    },
     /// Create one two-way link (human/widget surface; never exposed to MCP)
     Link {
         #[arg(long)]
@@ -1156,6 +1165,43 @@ fn main() {
                     )
                 } else {
                     bsctl::comms::print_history(tail, format == Format::Json)
+                }
+            }
+            CommsCmd::Name { session, name } => {
+                let live = bsctl::sessions::scan_live();
+                let hits: Vec<String> = live
+                    .iter()
+                    .map(|r| bsctl::proto::field(r, "sid"))
+                    .filter(|sid| sid.starts_with(&session))
+                    .collect();
+                match hits.as_slice() {
+                    [sid] => match bsctl::comms::set_name(sid, &name) {
+                        Ok(v) => {
+                            println!(
+                                "{} / {}",
+                                v["workspace"].as_str().unwrap_or(""),
+                                v["name"].as_str().unwrap_or("")
+                            );
+                            0
+                        }
+                        Err(e) => {
+                            eprintln!("bsctl comms name: {e}");
+                            1
+                        }
+                    },
+                    [] => {
+                        eprintln!(
+                            "bsctl comms name: no live session matches {session:?} (see `bsctl agents get`)"
+                        );
+                        1
+                    }
+                    _ => {
+                        eprintln!(
+                            "bsctl comms name: {session:?} matches {} sessions; give more of the id",
+                            hits.len()
+                        );
+                        1
+                    }
                 }
             }
             CommsCmd::Link {

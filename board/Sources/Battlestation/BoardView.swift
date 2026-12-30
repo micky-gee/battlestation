@@ -47,7 +47,7 @@ struct BoardView: View {
             Toggle("Show empty", isOn: $showEmpty).toggleStyle(BSCheckbox())
             Text(hint ?? (linking
                 ? "Click a named agent, then another, to link or unlink them."
-                : "Drag a lane title to reorder · double-click to rename · click an agent to jump to its window."))
+                : "Drag a lane title to reorder · double-click a lane or agent name to rename · click an agent to jump to its window."))
                 .font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
             Spacer()
             legend
@@ -232,6 +232,16 @@ private struct TeamCard: View {
     var linking: Bool
     var selected: Bool
     var onBot: (Agent) -> Void
+    @State private var renaming = false
+    @State private var draft = ""
+
+    /// The human names the agent (`comms name`, same rule as set_name).
+    private func commitRename() {
+        renaming = false
+        let name = draft.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty, name != agent.name else { return }
+        store.run(["comms", "name", "--session", agent.session, "--name", name])
+    }
 
     var body: some View {
         let unread = store.world.unread(agent)
@@ -252,10 +262,21 @@ private struct TeamCard: View {
 
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
-                        if let name = agent.name {
-                            Text(name).font(.system(.callout, design: .monospaced).weight(.semibold))
+                        if renaming {
+                            TextField("name", text: $draft)
+                                .textFieldStyle(.roundedBorder).frame(maxWidth: 160)
+                                .onSubmit { commitRename() }
+                                .onExitCommand { renaming = false }
                         } else {
-                            Text("unnamed").font(.callout).italic().foregroundStyle(Theme.muted)
+                            Group {
+                                if let name = agent.name {
+                                    Text(name).font(.system(.callout, design: .monospaced).weight(.semibold))
+                                } else {
+                                    Text("unnamed").font(.callout).italic().foregroundStyle(Theme.muted)
+                                }
+                            }
+                            .onTapGesture(count: 2) { draft = agent.name ?? ""; renaming = true }
+                            .help("Double-click to name this agent")
                         }
                         Chip(text: agent.harness)
                         if unread > 0 { Chip(text: "\(unread) unread", color: Theme.primary) }

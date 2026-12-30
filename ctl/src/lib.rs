@@ -140,7 +140,8 @@
 //! `sid`/`agents` keys; `pid` (harness) and `term_pid` (terminal owning
 //! the window) are JSON-only, omitted from the human text table as machine
 //! data. `name` is the session's Switchboard name (null until the agent
-//! calls `set_name`) — joined in so a human surface can match the public
+//! calls `set_name`, or the human names it with `comms name --session
+//! <id or unique prefix> --name N`, the same uniqueness rule) — joined in so a human surface can match the public
 //! comms identities, which carry no session id, to agent rows. The
 //! `status` world feed emits the identical rows (shared code, so the
 //! two surfaces can never drift).
